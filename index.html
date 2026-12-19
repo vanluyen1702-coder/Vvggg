@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Supercar - Lyrics Terminal</title>
+  <style>
+    :root {
+      --bg: #0c0f14;
+      --panel: #151a23;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at top, #1b2230, var(--bg));
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      padding: 24px;
+    }
+
+    .player {
+      width: min(680px, 100%);
+      background: var(--panel);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+
+    button {
+      background: var(--accent);
+      color: #08111e;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    label.file-btn {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 14px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .status {
+      margin-left: auto;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .terminal {
+      min-height: 360px;
+      background: #0a0d12;
+      border-radius: 12px;
+      padding: 20px;
+      line-height: 1.75;
+      font-size: 16px;
+      white-space: pre-wrap;
+      overflow-y: auto;
+      max-height: 65vh;
+    }
+
+    .cursor {
+      display: inline-block;
+      width: 9px;
+      height: 1.1em;
+      background: var(--accent);
+      vertical-align: text-bottom;
+      animation: blink 0.8s steps(1) infinite;
+    }
+
+    @keyframes blink {
+      50% { opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="player">
+    <div class="controls">
+      <button id="playBtn" type="button">Phát</button>
+      <button id="resetBtn" type="button">Chạy lại</button>
+      <label class="file-btn">
+        Chọn file MP3
+        <input id="audioFile" type="file" accept="audio/*" />
+      </label>
+      <span id="status" class="status">0.0s</span>
+    </div>
+
+    <div id="terminal" class="terminal"><span id="cursor" class="cursor"></span></div>
+  </div>
+
+  <audio id="audio" src="supercar.mp3" preload="auto"></audio>
+
+  <script>
+    const lyricsList = [
+      { time: 0.0, text: "Now we 'bout to party hard", speed: 45 },
+      { time: 2.5, text: "So where're all my ladies at?", speed: 45 },
+      { time: 5.0, text: "Drinks on the table, hands up", speed: 45 },
+      { time: 7.5, text: "We own the night, we feelin' alive (Drrrah)", speed: 45 },
+      { time: 10.5, text: "No rules, just you and", speed: 45 },
+      { time: 12.5, text: "I Dance like we'll never die", speed: 45 },
+      { time: 15.0, text: "Oh, turn it louder now", speed: 45 },
+      { time: 17.0, text: "When that bass drop,", speed: 45 },
+      { time: 18.8, text: "we'll shake the ground", speed: 45 },
+      { time: 21.0, text: "No rules, just you and", speed: 45 },
+      { time: 23.0, text: "I We are meant to party hard", speed: 45 },
+      { time: 25.5, text: "Now back up your waist and whine", speed: 45 },
+      { time: 28.0, text: "Gyal, pick up the pace and", speed: 45 },
+      { time: 30.0, text: "Move it like a superstar", speed: 45 },
+      { time: 32.0, text: "Ride a supercar", speed: 45 },
+      { time: 33.8, text: "See as I don raise the bar", speed: 45 },
+      { time: 36.0, text: "You gats keep on rocking", speed: 45 },
+      { time: 38.0, text: "that body like a superstar", speed: 45 },
+      { time: 40.2, text: "I don raise the bar,", speed: 45 },
+      { time: 42.0, text: "so now ride it like a fast car", speed: 45 },
+      { time: 44.5, text: "Keep riding like a fast car", speed: 45 },
+      { time: 47.0, text: "(Ride like a supercar)", speed: 45 },
+      { time: 49.0, text: "(Tới đê, tới đê)", speed: 45 },
+      { time: 51.0, text: "Bae, back up your waist and whine", speed: 45 },
+    ];
+
+    const audio = document.getElementById("audio");
+    const playBtn = document.getElementById("playBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const audioFile = document.getElementById("audioFile");
+    const terminal = document.getElementById("terminal");
+    const cursor = document.getElementById("cursor");
+    const statusEl = document.getElementById("status");
+
+    let timers = [];
+    let rafId = null;
+    let startedLines = new Set();
+
+    function clearTimers() {
+      timers.forEach((id) => clearTimeout(id));
+      timers = [];
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+
+    function resetView() {
+      clearTimers();
+      startedLines.clear();
+      audio.pause();
+      audio.currentTime = 0;
+      terminal.innerHTML = "";
+      terminal.appendChild(cursor);
+      statusEl.textContent = "0.0s";
+      playBtn.textContent = "Phát";
+    }
+
+    function typeLine(text, speed) {
+      const lineEl = document.createElement("div");
+      terminal.insertBefore(lineEl, cursor);
+
+      let i = 0;
+      function step() {
+        if (i < text.length) {
+          lineEl.textContent += text[i++];
+          terminal.scrollTop = terminal.scrollHeight;
+          timers.push(setTimeout(step, speed));
+        }
+      }
+      step();
+    }
+
+    function tick() {
+      const current = audio.currentTime;
+      statusEl.textContent = `${current.toFixed(1)}s`;
+
+      lyricsList.forEach((item, idx) => {
+        if (!startedLines.has(idx) && current >= item.time) {
+          startedLines.add(idx);
+          typeLine(item.text, item.speed);
+        }
+      });
+
+      if (!audio.paused && !audio.ended) {
+        rafId = requestAnimationFrame(tick);
+      }
+    }
+
+    playBtn.addEventListener("click", async () => {
+      if (audio.paused) {
+        try {
+          await audio.play();
+          playBtn.textContent = "Tạm dừng";
+          tick();
+        } catch {
+          statusEl.textContent = "Không mở được supercar.mp3 — hãy chọn file MP3";
+        }
+      } else {
+        audio.pause();
+        clearTimers();
+        playBtn.textContent = "Phát";
+      }
+    });
+
+    resetBtn.addEventListener("click", resetView);
+
+    audioFile.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      resetView();
+      audio.src = URL.createObjectURL(file);
+      statusEl.textContent = `Đã chọn: ${file.name}`;
+    });
+
+    audio.addEventListener("ended", () => {
+      clearTimers();
+      playBtn.textContent = "Phát";
+    });
+  </script>
+</body>
+</html>
